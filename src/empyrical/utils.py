@@ -14,7 +14,7 @@
 # limitations under the License.
 import errno
 import warnings
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps, partial
 from os import makedirs, environ
 from os.path import expanduser, join, getmtime, isdir
@@ -124,6 +124,25 @@ def _paired_mask(returns, factor_returns):
     return ~(pd.isnull(returns) | pd.isnull(factor_returns))
 
 
+def _align_filter_inputs(returns, factor_returns):
+    """Align pandas return streams so masks index identical labels."""
+    if isinstance(returns, pd.Series) and isinstance(factor_returns, pd.Series):
+        returns, factor_returns = _aligned_series(returns, factor_returns)
+    elif isinstance(returns, pd.DataFrame) and isinstance(factor_returns, pd.Series):
+        returns, factor_returns = returns.align(factor_returns, join="outer", axis=0)
+    return returns, factor_returns
+
+
+def _apply_factor_filter(returns, factor_returns, predicate, kwargs):
+    """Filter aligned returns and factor_returns with a factor predicate."""
+    func = kwargs.pop("function")
+    returns, factor_returns = _align_filter_inputs(returns, factor_returns)
+    mask = _paired_mask(returns, factor_returns) & predicate(factor_returns)
+    returns = returns[mask]
+    factor_returns = factor_returns[mask]
+    return func(returns, factor_returns, **kwargs)
+
+
 def up(returns, factor_returns, **kwargs):
     """
     Calculates a given statistic filtering only positive factor return periods.
@@ -144,11 +163,7 @@ def up(returns, factor_returns, **kwargs):
     -------
     Same as the return of the function
     """
-    func = kwargs.pop("function")
-    mask = _paired_mask(returns, factor_returns) & (factor_returns > 0)
-    returns = returns[mask]
-    factor_returns = factor_returns[mask]
-    return func(returns, factor_returns, **kwargs)
+    return _apply_factor_filter(returns, factor_returns, lambda f: f > 0, kwargs)
 
 
 def down(returns, factor_returns, **kwargs):
@@ -171,11 +186,7 @@ def down(returns, factor_returns, **kwargs):
     -------
     Same as the return of the 'function'
     """
-    func = kwargs.pop("function")
-    mask = _paired_mask(returns, factor_returns) & (factor_returns < 0)
-    returns = returns[mask]
-    factor_returns = factor_returns[mask]
-    return func(returns, factor_returns, **kwargs)
+    return _apply_factor_filter(returns, factor_returns, lambda f: f < 0, kwargs)
 
 
 def _roll_ndarray(func, window, *args, **kwargs):
@@ -485,8 +496,8 @@ def default_returns_func(symbol, start=None, end=None):
         Earliest date to fetch data for.
         Defaults to earliest date available.
     end : date, optional
-        Latest date to fetch data for.
-        Defaults to latest date available.
+        Last date to include in the daily returns. Timestamps are converted
+        to UTC. Defaults to the previous business day.
 
     Returns
     -------
@@ -515,7 +526,11 @@ def default_returns_func(symbol, start=None, end=None):
         )
         rets = rets[start:end]
     else:
-        rets = get_symbol_returns_from_yahoo(symbol, start=start, end=end)
+        # Yahoo excludes the end date. Let the provider interpret the next
+        # calendar date in the exchange timezone, then enforce the report bound.
+        exclusive_end = end.date() + timedelta(days=1)
+        rets = get_symbol_returns_from_yahoo(symbol, start=start, end=exclusive_end)
+        rets = rets.loc[:end]
 
     return rets[symbol]
 
