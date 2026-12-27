@@ -15,7 +15,6 @@
 
 import math
 from collections import OrderedDict
-from math import pow
 from sys import float_info
 import warnings
 
@@ -35,9 +34,11 @@ from .periods import (
 )
 from .utils import (
     _adjust_returns,
+    _align_filter_inputs,
     _aligned_series,
     _create_binary_vectorized_roll_function,
     _create_unary_vectorized_roll_function,
+    _paired_mask,
     down,
     nanmax,
     nanmean,
@@ -124,6 +125,8 @@ def cum_returns(returns, starting_value=0, out=None) -> ArrayLike:
     """
     Compute cumulative returns from simple returns.
 
+    A missing return leaves cumulative wealth at its previous value.
+
     Parameters
     ----------
     returns : pd.Series, np.ndarray, or pd.DataFrame
@@ -154,6 +157,9 @@ def cum_returns(returns, starting_value=0, out=None) -> ArrayLike:
         return returns.copy()
 
     nanmask = np.isnan(returns)
+    if isinstance(nanmask, (pd.Series, pd.DataFrame)):
+        # Treat pd.NA propagated by isnan as missing in a plain Boolean mask.
+        nanmask = nanmask.to_numpy(dtype=bool, na_value=True)
     if np.any(nanmask):
         returns = returns.copy()
         returns[nanmask] = 0
@@ -297,10 +303,13 @@ def drawdown_series(returns, out=None):
             out = out.item()
         return out
 
-    returns_array = np.asanyarray(returns)
+    values = np.asanyarray(returns)
+    if values.dtype == object and isinstance(returns, (pd.Series, pd.DataFrame)):
+        # Preserve nullable pandas dtypes when conversion produces an object array.
+        values = returns
 
     out[0] = start = 100
-    cum_returns(returns_array, starting_value=start, out=out[1:])
+    cum_returns(values, starting_value=start, out=out[1:])
 
     max_return = np.fmax.accumulate(out, axis=0)
 
@@ -425,7 +434,7 @@ def annual_return(returns, period=DAILY, annualization=None):
     return ending_value ** (1 / num_years) - 1
 
 
-def cagr(returns, period=DAILY, annualization=None):
+def cagr(returns, period=DAILY, annualization=None, out=None):
     """
     Compute compound annual growth rate, as in
     :func:`~empyrical.stats.annual_return`.
@@ -451,6 +460,8 @@ def cagr(returns, period=DAILY, annualization=None):
         returns into annual returns. Value should be the annual frequency of
         `returns`.
         - See full explanation in :func:`~empyrical.stats.annual_return`.
+    out : np.ndarray, optional
+        Output buffer for the calculated growth rates.
 
     Returns
     -------
@@ -458,10 +469,43 @@ def cagr(returns, period=DAILY, annualization=None):
         The CAGR value.
 
     """
-    return annual_return(returns, period, annualization)
+    result = annual_return(returns, period, annualization)
+    if out is None:
+        return result
+    out[...] = result
+    return out
 
 
-roll_cagr = _create_unary_vectorized_roll_function(cagr)
+_roll_cagr = _create_unary_vectorized_roll_function(cagr)
+
+
+def roll_cagr(
+    arr: ArrayLike, window: int, out: np.ndarray | None = None, **kwargs
+) -> np.ndarray | pd.Series:
+    """Compute CAGR over rolling windows of one return series.
+
+    For multiple strategies, apply this function separately to each column.
+
+    Parameters
+    ----------
+    arr : pd.Series or np.ndarray
+        Periodic returns of one strategy, noncumulative.
+    window : int
+        Number of periods per rolling window.
+    out : np.ndarray, optional
+        Output buffer for the calculated growth rates.
+    **kwargs
+        Forwarded to :func:`cagr`, including period and annualization.
+
+    Returns
+    -------
+    np.ndarray or pd.Series
+        One CAGR per window, labeled by window-end dates for a Series input
+        when no output buffer is supplied.
+    """
+    if len(arr) and np.ndim(arr) != 1:
+        raise ValueError("roll_cagr requires one-dimensional returns")
+    return _roll_cagr(arr, window, out=out, **kwargs)
 
 
 def annual_volatility(returns, period=DAILY, alpha=2.0, annualization=None, out=None):
@@ -733,6 +777,27 @@ def sharpe_ratio(returns, risk_free=0, period=DAILY, annualization=None, out=Non
 roll_sharpe_ratio = _create_unary_vectorized_roll_function(sharpe_ratio)
 
 
+def _adjust_required_returns(returns, required_return):
+    adjusted = _adjust_returns(returns, required_return)
+    if isinstance(returns, pd.DataFrame) and isinstance(required_return, pd.Series):
+        columns = returns.columns
+        thresholds = required_return.index
+        # Pandas may reorder columns during subtraction. Preserve the input
+        # order when each strategy has exactly one matching threshold.
+        if (
+            not adjusted.columns.equals(columns)
+            and columns.is_unique
+            and thresholds.is_unique
+            and adjusted.columns.is_unique
+            and len(columns) == len(thresholds) == len(adjusted.columns)
+            and columns.nlevels == thresholds.nlevels == adjusted.columns.nlevels
+            and columns.isin(thresholds).all()
+            and columns.isin(adjusted.columns).all()
+        ):
+            adjusted = adjusted.reindex(columns=columns)
+    return np.asanyarray(adjusted)
+
+
 def sortino_ratio(
     returns,
     required_return=0,
@@ -797,7 +862,7 @@ def sortino_ratio(
             out = out.item()
         return out
 
-    adj_returns = np.asanyarray(_adjust_returns(returns, required_return))
+    adj_returns = _adjust_required_returns(returns, required_return)
 
     ann_factor = annualization_factor(period, annualization)
 
@@ -890,7 +955,7 @@ def downside_risk(
     # ordered index silently pairs the wrong days. Sortino's numerator
     # already aligns; the denominator has to use the same days.
     downside_diff = np.clip(
-        np.asanyarray(_adjust_returns(returns, required_return)),
+        _adjust_required_returns(returns, required_return),
         -np.inf,
         0,
     )
@@ -975,7 +1040,50 @@ def excess_sharpe(returns, factor_returns, out=None):
     return out
 
 
-roll_excess_sharpe = _create_binary_vectorized_roll_function(excess_sharpe)
+_roll_excess_sharpe_aligned = _create_binary_vectorized_roll_function(excess_sharpe)
+
+
+def roll_excess_sharpe(
+    lhs: pd.Series | np.ndarray,
+    rhs: pd.Series | np.ndarray,
+    window: int,
+    out: np.ndarray | None = None,
+    **kwargs,
+) -> pd.Series | np.ndarray:
+    """Compute excess Sharpe over rolling windows of paired returns.
+
+    Parameters
+    ----------
+    lhs, rhs : pd.Series or np.ndarray
+        Noncumulative strategy and benchmark returns, respectively.
+    window : int
+        Number of observed rows per window. If it exceeds the aligned input
+        length, compute one result over all rows. There is no ``min_periods``
+        parameter; fewer than two nonmissing pairs produce NaN.
+    out : np.ndarray, optional
+        Output buffer, returned unchanged by identity when supplied.
+    **kwargs
+        Forwarded to :func:`excess_sharpe`.
+
+    Returns
+    -------
+    pd.Series or np.ndarray
+        Mean active return divided by its sample standard deviation, without
+        annualization. Without an output buffer, a Series lhs gives a Series
+        indexed by each window's final row; otherwise return an ndarray.
+
+    Notes
+    -----
+    Two Series are aligned on the union of their labels before forming windows,
+    using the same pandas concatenation order as :func:`roll_alpha_beta`.
+    Unmatched or missing observations occupy rows but are excluded from the
+    active-return calculation. Identical duplicate indexes retain their paired
+    observations; incompatible duplicate indexes follow pandas alignment errors.
+    Ndarray inputs and mixed Series/ndarray inputs retain positional pairing.
+    """
+    if isinstance(lhs, pd.Series) and isinstance(rhs, pd.Series):
+        lhs, rhs = _aligned_series(lhs, rhs)
+    return _roll_excess_sharpe_aligned(lhs, rhs, window, out=out, **kwargs)
 
 
 def alpha_beta(
@@ -1602,36 +1710,51 @@ def tail_ratio(returns):
     return np.abs(np.percentile(returns, 95)) / np.abs(np.percentile(returns, 5))
 
 
-def capture(returns, factor_returns, period=DAILY):
+def capture(
+    returns: pd.Series | pd.DataFrame | np.ndarray,
+    factor_returns: pd.Series | pd.DataFrame | np.ndarray,
+    period: str = DAILY,
+) -> float | np.floating | pd.Series | np.ndarray:
     """Compute capture ratio.
 
     Parameters
     ----------
-    returns : pd.Series or np.ndarray
+    returns : pd.Series, pd.DataFrame or np.ndarray
         Returns of the strategy, noncumulative.
         - See full explanation in :func:`~empyrical.stats.cum_returns`.
-    factor_returns : pd.Series or np.ndarray
-        Noncumulative returns of the factor to which beta is
-        computed. Usually a benchmark such as the market.
-        - This is in the same style as returns.
+    factor_returns : pd.Series, pd.DataFrame or np.ndarray
+        Noncumulative returns of the benchmark.
     period : str, optional
-        Defines the periodicity of the 'returns' data for purposes of
-        annualizing. Value ignored if `annualization` parameter is specified.
-        Defaults are::
-
-            'monthly':12
-            'weekly': 52
-            'daily': 252
+        Periodicity used for annualization. Defaults to daily.
 
     Returns
     -------
-    capture_ratio : float
+    capture_ratio : float, pd.Series or np.ndarray
 
-    Note
-    ----
-    See http://www.investopedia.com/terms/u/up-market-capture-ratio.asp for
-    details.
+    Notes
+    -----
+    Two Series are aligned by index. For equal-length one-dimensional inputs
+    after alignment, rows missing either return are excluded from both
+    annualization horizons. Array and mixed inputs pair by position. No
+    present pairs yield NaN. Multicolumn inputs and unequal-length positional
+    inputs retain independent annualization of each stream.
     """
+    if np.ndim(returns) == np.ndim(factor_returns) == 1:
+        if (
+            isinstance(returns, pd.Series)
+            and isinstance(factor_returns, pd.Series)
+            and not returns.index.equals(factor_returns.index)
+        ):
+            returns, factor_returns = _align_filter_inputs(returns, factor_returns)
+        if len(returns) == len(factor_returns):
+            paired = np.asarray(_paired_mask(returns, factor_returns))
+            if not paired.all():
+                returns = returns[paired]
+                factor_returns = factor_returns[paired]
+    return _capture_ratio(returns, factor_returns, period)
+
+
+def _capture_ratio(returns, factor_returns, period=DAILY):
     return annual_return(returns, period=period) / annual_return(
         factor_returns, period=period
     )
@@ -1760,7 +1883,8 @@ def gpd_risk_estimates(returns, var_p=0.01):
         Daily returns of the strategy, noncumulative.
         - See full explanation in :func:`~empyrical.stats.cum_returns`.
     var_p : float
-        The percentile to use for estimating the VaR and ES
+        Upper-tail loss probability over all finite returns, including zero
+        and positive returns.
 
     Returns
     -------
@@ -1768,113 +1892,48 @@ def gpd_risk_estimates(returns, var_p=0.01):
         Values in order: threshold, scale_param, shape_param, var_estimate,
         es_estimate.
 
-        * threshold - the threshold use to cut off exception tail losses
-        * scale_param - a parameter (often denoted by sigma, capturing the
-          scale, related to variance)
-        * shape_param - a parameter (often denoted by xi, capturing the shape
-          or type of the distribution)
-        * var_estimate - an estimate for the VaR for the given percentile
-        * es_estimate - an estimate for the ES for the given percentile.
+        * threshold - cutoff for selecting losses strictly above it
+        * scale_param - scale of the fitted excesses above the threshold
+        * shape_param - nonnegative shape of the fitted distribution
+        * var_estimate - estimated loss at the requested tail probability
+        * es_estimate - estimated mean loss in that tail.
           Positive infinity when the fitted shape is at least one, because
           the fitted tail has no finite mean.
 
-    Note
-    ----
+    Notes
+    -----
+    Uses a threshold of 0.2 initially and halves it until a fitted tail covers
+    the requested probability. Returns five zeros when no estimate is available.
+
     `An Application of Extreme Value Theory for Measuring Risk
     <https://link.springer.com/article/10.1007/s10614-006-9025-7>`_
     describes how to use the Generalized Pareto Distribution to estimate
     VaR and ES.
     """
-    if len(returns) < 3:
-        result = np.zeros(5)
-        if isinstance(returns, pd.Series):
-            result = pd.Series(result)
-        return result
-    # var_p is a scalar tail probability, not a second return series.
     return gpd_risk_estimates_aligned(returns, var_p)
 
 
 def gpd_risk_estimates_aligned(returns, var_p=0.01):
-    """Estimate VaR and ES using the Generalized Pareto Distribution (GPD)
-
-    Parameters
-    ----------
-    returns : pd.Series or np.ndarray
-        Daily returns of the strategy, noncumulative.
-        - See full explanation in :func:`~empyrical.stats.cum_returns`.
-    var_p : float
-        The percentile to use for estimating the VaR and ES
-
-    Returns
-    -------
-    estimates : numpy.ndarray or pandas.Series
-        Values in order: threshold, scale_param, shape_param, var_estimate,
-        es_estimate.
-
-        * threshold - the threshold use to cut off exception tail losses
-        * scale_param - a parameter (often denoted by sigma, capturing the
-          scale, related to variance)
-        * shape_param - a parameter (often denoted by xi, capturing the shape
-          or type of the distribution)
-        * var_estimate - an estimate for the VaR for the given percentile
-        * es_estimate - an estimate for the ES for the given percentile.
-          Positive infinity when the fitted shape is at least one, because
-          the fitted tail has no finite mean.
-
-    Note
-    ----
-    `An Application of Extreme Value Theory for Measuring Risk
-    <https://link.springer.com/article/10.1007/s10614-006-9025-7>`_
-    describes how to use the Generalized Pareto Distribution to estimate
-    VaR and ES.
-    """
+    """Estimate VaR and ES as in :func:`gpd_risk_estimates`."""
     result = np.zeros(5)
-    if not len(returns) < 3:
-
-        DEFAULT_THRESHOLD = 0.2
-        MINIMUM_THRESHOLD = 0.000000001
-
-        returns_array = pd.Series(returns).to_numpy()
-
-        flipped_returns = -1 * returns_array
-        losses = flipped_returns[flipped_returns > 0]
-        threshold = DEFAULT_THRESHOLD
-        finished = False
-        scale_param = 0
-        shape_param = 0
-        while not finished and threshold > MINIMUM_THRESHOLD:
-            losses_beyond_threshold = losses[losses >= threshold]
-            param_result = gpd_loglikelihood_minimizer_aligned(losses_beyond_threshold)
-            if param_result[0] is not False and param_result[1] is not False:
-                scale_param = param_result[0]
-                shape_param = param_result[1]
-                var_estimate = gpd_var_calculator(
-                    threshold,
-                    scale_param,
-                    shape_param,
-                    var_p,
-                    len(losses),
-                    len(losses_beyond_threshold),
-                )
-                # non-negative shape parameter is required for fat tails
-                # non-negative VaR estimate is required for loss of some kind
-                if shape_param > 0 and var_estimate > 0:
-                    finished = True
-            if not finished:
-                threshold = threshold / 2
-        if finished:
-            es_estimate = gpd_es_calculator(
-                var_estimate, threshold, scale_param, shape_param
-            )
-            result = np.array(
-                [
-                    threshold,
-                    scale_param,
-                    shape_param,
-                    var_estimate,
-                    es_estimate,
-                ]
-            )
+    returns_array = pd.Series(returns).to_numpy(dtype=float, na_value=np.nan)
+    finite = returns_array[np.isfinite(returns_array)]
+    total_n = len(finite)
+    losses = -finite[finite < 0]
+    if total_n >= 3 and 0 < var_p <= len(losses) / total_n:
+        threshold = 0.2
+        while threshold > 1e-9:
+            excesses = losses[losses > threshold] - threshold
+            if var_p <= len(excesses) / total_n:
+                scale, shape = gpd_loglikelihood_minimizer_aligned(excesses)
+                if scale > 0 and shape >= 0 and np.isfinite([scale, shape]).all():
+                    var = gpd_var_calculator(
+                        threshold, scale, shape, var_p, total_n, len(excesses)
+                    )
+                    es = gpd_es_calculator(var, threshold, scale, shape)
+                    result = np.array([threshold, scale, shape, var, es])
+                    break
+            threshold /= 2
     if isinstance(returns, pd.Series):
         result = pd.Series(result)
     return result
@@ -1893,13 +1952,14 @@ def gpd_es_calculator(var_estimate, threshold, scale_param, shape_param):
 def gpd_var_calculator(
     threshold, scale_param, shape_param, probability, total_n, exceedance_n
 ):
-    result = 0
-    if exceedance_n > 0 and shape_param > 0:
-        # this formula is from Gilli and Kellezi pg. 12
-        param_ratio = scale_param / shape_param
-        prob_ratio = (total_n / exceedance_n) * probability
-        result = threshold + (param_ratio * (pow(prob_ratio, -shape_param) - 1))
-    return result
+    """Compute the fitted tail quantile, with the exponential limit at shape zero."""
+    if exceedance_n <= 0 or shape_param < 0:
+        return 0
+    log_probability = math.log(probability / (exceedance_n / total_n))
+    if shape_param == 0:
+        return threshold - scale_param * log_probability
+    excess = math.expm1(-shape_param * log_probability) / shape_param
+    return threshold + scale_param * excess
 
 
 def gpd_loglikelihood_minimizer_aligned(price_data):
@@ -1914,10 +1974,14 @@ def gpd_loglikelihood_minimizer_aligned(price_data):
             method="Nelder-Mead",
         )
         if optimization_results.success:
-            resulting_params = optimization_results.x
-            if len(resulting_params) == 2:
-                result[0] = resulting_params[0]
-                result[1] = resulting_params[1]
+            result = optimization_results.x.tolist()
+            exponential_scale = price_data.mean()
+            if (
+                exponential_scale > 0
+                and -gpd_loglikelihood_scale_only(exponential_scale, price_data)
+                <= optimization_results.fun
+            ):
+                result = [exponential_scale, 0.0]
     return result
 
 
@@ -1949,7 +2013,7 @@ def gpd_loglikelihood_scale_and_shape(scale, shape, price_data):
         param_factor = shape / scale
         if shape != 0 and param_factor >= 0 and scale >= 0:
             result = (-n * np.log(scale)) - (
-                ((1 / shape) + 1) * (np.log((shape / scale * price_data) + 1)).sum()
+                ((1 / shape) + 1) * np.log1p(shape / scale * price_data).sum()
             )
     return result
 
@@ -1963,7 +2027,7 @@ def gpd_loglikelihood_scale_only(scale, price_data):
     n = len(price_data)
     data_sum = price_data.sum()
     result = -1 * float_info.max
-    if scale >= 0:
+    if scale > 0:
         result = (-n * np.log(scale)) - (data_sum / scale)
     return result
 
@@ -1999,7 +2063,7 @@ def up_capture(returns, factor_returns, **kwargs):
     See http://www.investopedia.com/terms/u/up-market-capture-ratio.asp for
     more information.
     """
-    return up(returns, factor_returns, function=capture, **kwargs)
+    return up(returns, factor_returns, function=_capture_ratio, **kwargs)
 
 
 def down_capture(returns, factor_returns, **kwargs):
@@ -2033,7 +2097,7 @@ def down_capture(returns, factor_returns, **kwargs):
     See http://www.investopedia.com/terms/d/down-market-capture-ratio.asp for
     more information.
     """
-    return down(returns, factor_returns, function=capture, **kwargs)
+    return down(returns, factor_returns, function=_capture_ratio, **kwargs)
 
 
 def up_down_capture(returns, factor_returns, **kwargs):
@@ -2284,32 +2348,39 @@ def conditional_value_at_risk(returns, cutoff=0.05):
     Parameters
     ----------
     returns : pandas.Series or 1-D numpy.array
-        Non-cumulative daily returns. NaN values are omitted, including when
-        the size of the tail is chosen, so the result is the same as for the
-        returns with the NaNs removed.
+        Non-cumulative daily returns. Missing observations (NaN and pandas
+        nullable numeric missing values) are omitted before sizing the tail.
     cutoff : float, optional
         Decimal representing the percentage cutoff for the bottom percentile of
-        returns. Defaults to 0.05.
+        returns. Defaults to 0.05. For a nonempty sample, the cutoff must be in
+        the interval [0, 1], as in :func:`value_at_risk`.
 
     Returns
     -------
     CVaR : float
-        The CVaR value. NaN if ``returns`` is empty or contains only NaN.
+        The CVaR value. NaN if ``returns`` is empty or all observations are missing.
     """
-    # Missing observations are excluded before the cutoff index is computed.
-    # Counted in len() and sorted to the top by np.partition, they would
-    # otherwise widen the averaged tail and pull CVaR towards zero.
-    returns = np.asarray(returns, dtype=float)
-    returns = returns[~np.isnan(returns)]
-    if len(returns) == 0:
+    if isinstance(returns, pd.Series) and isinstance(
+        returns.dtype, pd.api.extensions.ExtensionDtype
+    ):
+        values = returns.to_numpy(dtype=float, na_value=np.nan)
+    else:
+        values = np.asarray(returns, dtype=float)
+    if len(values) == 0:
+        return np.nan
+    # Validate the cutoff for all nonempty samples, even if all values are missing.
+    if not 0 <= cutoff <= 1:
+        raise ValueError("cutoff must be in the interval [0, 1]")
+    observed = values[~np.isnan(values)]
+    if len(observed) == 0:
         return np.nan
 
     # PERF: Instead of using the 'value_at_risk' function to find the cutoff
     # value, which requires a call to numpy.percentile, determine the cutoff
     # index manually and partition out the lowest returns values. The value at
     # the cutoff index should be included in the partition.
-    cutoff_index = int((len(returns) - 1) * cutoff)
-    return np.mean(np.partition(returns, cutoff_index)[: cutoff_index + 1])
+    cutoff_index = int((len(observed) - 1) * cutoff)
+    return np.mean(np.partition(observed, cutoff_index)[: cutoff_index + 1])
 
 
 SIMPLE_STAT_FUNCS = [
