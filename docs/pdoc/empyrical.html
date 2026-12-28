@@ -23,7 +23,8 @@
 
             <h2>Contents</h2>
             <ul>
-  <li><a href="#maintenance-and-new-projects">Maintenance and new projects</a></li>
+  <li><a href="#development-continues-in-ml4t-diagnostic">Development continues in ML4T Diagnostic</a></li>
+  <li><a href="#earlier-migration-material">Earlier migration material</a></li>
   <li><a href="#installation">Installation</a></li>
   <li><a href="#usage">Usage</a></li>
   <li><a href="#support">Support</a></li>
@@ -76,21 +77,27 @@ empyrical    </h1>
 
 <p><a href="https://github.com/stefan-jansen/empyrical-reloaded/actions/workflows/build_wheels.yml"><img src="https://github.com/stefan-jansen/empyrical-reloaded/actions/workflows/build_wheels.yml/badge.svg" alt="PyPI Wheels" /></a>
 <a href="https://github.com/stefan-jansen/empyrical-reloaded/actions/workflows/conda_package.yml"><img src="https://github.com/stefan-jansen/empyrical-reloaded/actions/workflows/conda_package.yml/badge.svg" alt="Conda packages" /></a>
-<a href="https://github.com/stefan-jansen/empyrical-reloaded/actions/workflows/unit_tests.yml"><img src="https://github.com/stefan-jansen/empyrical-reloaded/actions/workflows/unit_tests.yml/badge.svg" alt="CI Tests" /></a></p>
+<a href="https://github.com/stefan-jansen/empyrical-reloaded/actions/workflows/ci_tests.yml"><img src="https://github.com/stefan-jansen/empyrical-reloaded/actions/workflows/ci_tests.yml/badge.svg" alt="CI Tests" /></a></p>
 
 <p>Common financial return and risk metrics in Python.</p>
 
-<h2 id="maintenance-and-new-projects">Maintenance and new projects</h2>
+<h2 id="development-continues-in-ml4t-diagnostic">Development continues in ML4T Diagnostic</h2>
 
-<p>We continue to maintain Empyrical Reloaded for bug, security, and compatibility fixes.
-Our new feature development focuses on <a href="https://github.com/ml4t/diagnostic">ML4T Diagnostic</a>,
-part of the <a href="https://www.ml4trading.io/">ML4T libraries</a>.
-For new projects, start with Diagnostic's maintained
-<a href="https://github.com/ml4t/diagnostic/blob/main/docs/user-guide/empyrical-migration.md">Empyrical migration guide</a>
-and <a href="https://www.ml4trading.io/docs/diagnostic/">published documentation</a>.
-Check each recipe's package and release requirements before using APIs documented in source.
-Keep annualization, periodic versus annual rates, missing-value policies and return/loss signs
-explicit; similarly named metrics need not have equivalent behavior.</p>
+<p>Empyrical Reloaded stays available and is maintained for bug, security and compatibility fixes.
+New feature work happens in <a href="https://github.com/ml4t/diagnostic">ML4T Diagnostic</a>, which covers
+return and risk metrics alongside signal diagnostics and backtest evaluation.</p>
+
+<ul>
+<li><a href="https://github.com/ml4t/diagnostic/blob/main/docs/user-guide/empyrical-migration.md">Empyrical migration guide</a></li>
+<li><a href="https://www.ml4trading.io/docs/diagnostic/">Diagnostic documentation</a></li>
+<li><a href="https://www.ml4trading.io/libraries/">The six ML4T libraries</a>: data, feature engineering, models, backtesting, diagnostics and live trading</li>
+</ul>
+
+<p>Check each recipe's package and release requirements before using APIs documented in source.
+Keep annualization, periodic versus annual rates, missing-value policies and return and loss
+signs explicit; similarly named metrics need not have equivalent behavior.</p>
+
+<h2 id="earlier-migration-material">Earlier migration material</h2>
 
 <p>The <a href="https://github.com/ml4t/diagnostic/blob/942f367f2f6aff269804d2600ba34814c661bf61/docs/user-guide/empyrical-migration.md">historical ten-metric comparison</a>,
 <a href="https://github.com/stefan-jansen/empyrical-reloaded/blob/130cadc471925d3e1160157ca5d5b33cb02ebbc4/docs/source/migration.rst">frozen source migration recipe</a>
@@ -558,42 +565,48 @@ for issue scope, regression evidence, review checks, and AI disclosure requireme
 </span><span id="perf_attrib-99"><a href="#perf_attrib-99"><span class="linenos"> 99</span></a>    <span class="c1"># Make risk data match time range of returns</span>
 </span><span id="perf_attrib-100"><a href="#perf_attrib-100"><span class="linenos">100</span></a>    <span class="n">start</span> <span class="o">=</span> <span class="n">returns</span><span class="o">.</span><span class="n">index</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 </span><span id="perf_attrib-101"><a href="#perf_attrib-101"><span class="linenos">101</span></a>    <span class="n">end</span> <span class="o">=</span> <span class="n">returns</span><span class="o">.</span><span class="n">index</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
-</span><span id="perf_attrib-102"><a href="#perf_attrib-102"><span class="linenos">102</span></a>    <span class="n">factor_returns</span> <span class="o">=</span> <span class="n">factor_returns</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">end</span><span class="p">]</span>
-</span><span id="perf_attrib-103"><a href="#perf_attrib-103"><span class="linenos">103</span></a>    <span class="n">factor_loadings</span> <span class="o">=</span> <span class="n">factor_loadings</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">end</span><span class="p">]</span>
-</span><span id="perf_attrib-104"><a href="#perf_attrib-104"><span class="linenos">104</span></a>
-</span><span id="perf_attrib-105"><a href="#perf_attrib-105"><span class="linenos">105</span></a>    <span class="n">factor_loadings</span><span class="o">.</span><span class="n">index</span> <span class="o">=</span> <span class="n">factor_loadings</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">set_names</span><span class="p">([</span><span class="s2">&quot;dt&quot;</span><span class="p">,</span> <span class="s2">&quot;ticker&quot;</span><span class="p">])</span>
-</span><span id="perf_attrib-106"><a href="#perf_attrib-106"><span class="linenos">106</span></a>
-</span><span id="perf_attrib-107"><a href="#perf_attrib-107"><span class="linenos">107</span></a>    <span class="n">positions</span> <span class="o">=</span> <span class="n">positions</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-</span><span id="perf_attrib-108"><a href="#perf_attrib-108"><span class="linenos">108</span></a>    <span class="n">positions</span><span class="o">.</span><span class="n">index</span> <span class="o">=</span> <span class="n">positions</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">set_names</span><span class="p">([</span><span class="s2">&quot;dt&quot;</span><span class="p">,</span> <span class="s2">&quot;ticker&quot;</span><span class="p">])</span>
+</span><span id="perf_attrib-102"><a href="#perf_attrib-102"><span class="linenos">102</span></a>    <span class="c1"># A label slice depends on date order when the index is not monotonic.</span>
+</span><span id="perf_attrib-103"><a href="#perf_attrib-103"><span class="linenos">103</span></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">factor_returns</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">is_monotonic_increasing</span><span class="p">:</span>
+</span><span id="perf_attrib-104"><a href="#perf_attrib-104"><span class="linenos">104</span></a>        <span class="n">factor_returns</span> <span class="o">=</span> <span class="n">factor_returns</span><span class="o">.</span><span class="n">sort_index</span><span class="p">(</span><span class="n">kind</span><span class="o">=</span><span class="s2">&quot;stable&quot;</span><span class="p">)</span>
+</span><span id="perf_attrib-105"><a href="#perf_attrib-105"><span class="linenos">105</span></a>    <span class="n">factor_returns</span> <span class="o">=</span> <span class="n">factor_returns</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">end</span><span class="p">]</span>
+</span><span id="perf_attrib-106"><a href="#perf_attrib-106"><span class="linenos">106</span></a>    <span class="n">factor_loadings</span> <span class="o">=</span> <span class="n">factor_loadings</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">end</span><span class="p">]</span>
+</span><span id="perf_attrib-107"><a href="#perf_attrib-107"><span class="linenos">107</span></a>
+</span><span id="perf_attrib-108"><a href="#perf_attrib-108"><span class="linenos">108</span></a>    <span class="n">factor_loadings</span><span class="o">.</span><span class="n">index</span> <span class="o">=</span> <span class="n">factor_loadings</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">set_names</span><span class="p">([</span><span class="s2">&quot;dt&quot;</span><span class="p">,</span> <span class="s2">&quot;ticker&quot;</span><span class="p">])</span>
 </span><span id="perf_attrib-109"><a href="#perf_attrib-109"><span class="linenos">109</span></a>
-</span><span id="perf_attrib-110"><a href="#perf_attrib-110"><span class="linenos">110</span></a>    <span class="n">risk_exposures_portfolio</span> <span class="o">=</span> <span class="n">compute_exposures</span><span class="p">(</span><span class="n">positions</span><span class="p">,</span> <span class="n">factor_loadings</span><span class="p">)</span>
-</span><span id="perf_attrib-111"><a href="#perf_attrib-111"><span class="linenos">111</span></a>    <span class="k">if</span> <span class="n">freq</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="perf_attrib-112"><a href="#perf_attrib-112"><span class="linenos">112</span></a>        <span class="n">risk_exposures_portfolio</span> <span class="o">=</span> <span class="n">risk_exposures_portfolio</span><span class="o">.</span><span class="n">asfreq</span><span class="p">(</span><span class="n">freq</span><span class="p">)</span>
-</span><span id="perf_attrib-113"><a href="#perf_attrib-113"><span class="linenos">113</span></a>
-</span><span id="perf_attrib-114"><a href="#perf_attrib-114"><span class="linenos">114</span></a>    <span class="n">perf_attrib_by_factor</span> <span class="o">=</span> <span class="n">risk_exposures_portfolio</span><span class="o">.</span><span class="n">multiply</span><span class="p">(</span><span class="n">factor_returns</span><span class="p">)</span>
-</span><span id="perf_attrib-115"><a href="#perf_attrib-115"><span class="linenos">115</span></a>    <span class="n">common_returns</span> <span class="o">=</span> <span class="n">perf_attrib_by_factor</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="s2">&quot;columns&quot;</span><span class="p">)</span>
-</span><span id="perf_attrib-116"><a href="#perf_attrib-116"><span class="linenos">116</span></a>
-</span><span id="perf_attrib-117"><a href="#perf_attrib-117"><span class="linenos">117</span></a>    <span class="n">tilt_exposure</span> <span class="o">=</span> <span class="n">risk_exposures_portfolio</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
-</span><span id="perf_attrib-118"><a href="#perf_attrib-118"><span class="linenos">118</span></a>    <span class="n">tilt_returns</span> <span class="o">=</span> <span class="n">factor_returns</span><span class="o">.</span><span class="n">multiply</span><span class="p">(</span><span class="n">tilt_exposure</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="s2">&quot;columns&quot;</span><span class="p">)</span>
-</span><span id="perf_attrib-119"><a href="#perf_attrib-119"><span class="linenos">119</span></a>    <span class="n">timing_returns</span> <span class="o">=</span> <span class="n">common_returns</span> <span class="o">-</span> <span class="n">tilt_returns</span>
-</span><span id="perf_attrib-120"><a href="#perf_attrib-120"><span class="linenos">120</span></a>    <span class="n">specific_returns</span> <span class="o">=</span> <span class="n">returns</span> <span class="o">-</span> <span class="n">common_returns</span>
-</span><span id="perf_attrib-121"><a href="#perf_attrib-121"><span class="linenos">121</span></a>
-</span><span id="perf_attrib-122"><a href="#perf_attrib-122"><span class="linenos">122</span></a>    <span class="n">returns_df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span>
-</span><span id="perf_attrib-123"><a href="#perf_attrib-123"><span class="linenos">123</span></a>        <span class="n">OrderedDict</span><span class="p">(</span>
-</span><span id="perf_attrib-124"><a href="#perf_attrib-124"><span class="linenos">124</span></a>            <span class="p">[</span>
-</span><span id="perf_attrib-125"><a href="#perf_attrib-125"><span class="linenos">125</span></a>                <span class="p">(</span><span class="s2">&quot;total_returns&quot;</span><span class="p">,</span> <span class="n">returns</span><span class="p">),</span>
-</span><span id="perf_attrib-126"><a href="#perf_attrib-126"><span class="linenos">126</span></a>                <span class="p">(</span><span class="s2">&quot;common_returns&quot;</span><span class="p">,</span> <span class="n">common_returns</span><span class="p">),</span>
-</span><span id="perf_attrib-127"><a href="#perf_attrib-127"><span class="linenos">127</span></a>                <span class="p">(</span><span class="s2">&quot;specific_returns&quot;</span><span class="p">,</span> <span class="n">specific_returns</span><span class="p">),</span>
-</span><span id="perf_attrib-128"><a href="#perf_attrib-128"><span class="linenos">128</span></a>                <span class="p">(</span><span class="s2">&quot;tilt_returns&quot;</span><span class="p">,</span> <span class="n">tilt_returns</span><span class="p">),</span>
-</span><span id="perf_attrib-129"><a href="#perf_attrib-129"><span class="linenos">129</span></a>                <span class="p">(</span><span class="s2">&quot;timing_returns&quot;</span><span class="p">,</span> <span class="n">timing_returns</span><span class="p">),</span>
-</span><span id="perf_attrib-130"><a href="#perf_attrib-130"><span class="linenos">130</span></a>            <span class="p">]</span>
-</span><span id="perf_attrib-131"><a href="#perf_attrib-131"><span class="linenos">131</span></a>        <span class="p">)</span>
-</span><span id="perf_attrib-132"><a href="#perf_attrib-132"><span class="linenos">132</span></a>    <span class="p">)</span>
-</span><span id="perf_attrib-133"><a href="#perf_attrib-133"><span class="linenos">133</span></a>
-</span><span id="perf_attrib-134"><a href="#perf_attrib-134"><span class="linenos">134</span></a>    <span class="k">return</span> <span class="p">(</span>
-</span><span id="perf_attrib-135"><a href="#perf_attrib-135"><span class="linenos">135</span></a>        <span class="n">risk_exposures_portfolio</span><span class="p">,</span>
-</span><span id="perf_attrib-136"><a href="#perf_attrib-136"><span class="linenos">136</span></a>        <span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">([</span><span class="n">perf_attrib_by_factor</span><span class="p">,</span> <span class="n">returns_df</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="s2">&quot;columns&quot;</span><span class="p">,</span> <span class="n">sort</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
-</span><span id="perf_attrib-137"><a href="#perf_attrib-137"><span class="linenos">137</span></a>    <span class="p">)</span>
+</span><span id="perf_attrib-110"><a href="#perf_attrib-110"><span class="linenos">110</span></a>    <span class="n">position_dates</span> <span class="o">=</span> <span class="n">positions</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">get_level_values</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="perf_attrib-111"><a href="#perf_attrib-111"><span class="linenos">111</span></a>    <span class="n">positions</span> <span class="o">=</span> <span class="n">positions</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span>
+</span><span id="perf_attrib-112"><a href="#perf_attrib-112"><span class="linenos">112</span></a>        <span class="p">(</span><span class="n">position_dates</span> <span class="o">&gt;=</span> <span class="n">start</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">position_dates</span> <span class="o">&lt;=</span> <span class="n">end</span><span class="p">)</span>
+</span><span id="perf_attrib-113"><a href="#perf_attrib-113"><span class="linenos">113</span></a>    <span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+</span><span id="perf_attrib-114"><a href="#perf_attrib-114"><span class="linenos">114</span></a>    <span class="n">positions</span><span class="o">.</span><span class="n">index</span> <span class="o">=</span> <span class="n">positions</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">set_names</span><span class="p">([</span><span class="s2">&quot;dt&quot;</span><span class="p">,</span> <span class="s2">&quot;ticker&quot;</span><span class="p">])</span>
+</span><span id="perf_attrib-115"><a href="#perf_attrib-115"><span class="linenos">115</span></a>
+</span><span id="perf_attrib-116"><a href="#perf_attrib-116"><span class="linenos">116</span></a>    <span class="n">risk_exposures_portfolio</span> <span class="o">=</span> <span class="n">compute_exposures</span><span class="p">(</span><span class="n">positions</span><span class="p">,</span> <span class="n">factor_loadings</span><span class="p">)</span>
+</span><span id="perf_attrib-117"><a href="#perf_attrib-117"><span class="linenos">117</span></a>    <span class="k">if</span> <span class="n">freq</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="perf_attrib-118"><a href="#perf_attrib-118"><span class="linenos">118</span></a>        <span class="n">risk_exposures_portfolio</span> <span class="o">=</span> <span class="n">risk_exposures_portfolio</span><span class="o">.</span><span class="n">asfreq</span><span class="p">(</span><span class="n">freq</span><span class="p">)</span>
+</span><span id="perf_attrib-119"><a href="#perf_attrib-119"><span class="linenos">119</span></a>
+</span><span id="perf_attrib-120"><a href="#perf_attrib-120"><span class="linenos">120</span></a>    <span class="n">perf_attrib_by_factor</span> <span class="o">=</span> <span class="n">risk_exposures_portfolio</span><span class="o">.</span><span class="n">multiply</span><span class="p">(</span><span class="n">factor_returns</span><span class="p">)</span>
+</span><span id="perf_attrib-121"><a href="#perf_attrib-121"><span class="linenos">121</span></a>    <span class="n">common_returns</span> <span class="o">=</span> <span class="n">perf_attrib_by_factor</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="s2">&quot;columns&quot;</span><span class="p">)</span>
+</span><span id="perf_attrib-122"><a href="#perf_attrib-122"><span class="linenos">122</span></a>
+</span><span id="perf_attrib-123"><a href="#perf_attrib-123"><span class="linenos">123</span></a>    <span class="n">tilt_exposure</span> <span class="o">=</span> <span class="n">risk_exposures_portfolio</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+</span><span id="perf_attrib-124"><a href="#perf_attrib-124"><span class="linenos">124</span></a>    <span class="n">tilt_returns</span> <span class="o">=</span> <span class="n">factor_returns</span><span class="o">.</span><span class="n">multiply</span><span class="p">(</span><span class="n">tilt_exposure</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="s2">&quot;columns&quot;</span><span class="p">)</span>
+</span><span id="perf_attrib-125"><a href="#perf_attrib-125"><span class="linenos">125</span></a>    <span class="n">timing_returns</span> <span class="o">=</span> <span class="n">common_returns</span> <span class="o">-</span> <span class="n">tilt_returns</span>
+</span><span id="perf_attrib-126"><a href="#perf_attrib-126"><span class="linenos">126</span></a>    <span class="n">specific_returns</span> <span class="o">=</span> <span class="n">returns</span> <span class="o">-</span> <span class="n">common_returns</span>
+</span><span id="perf_attrib-127"><a href="#perf_attrib-127"><span class="linenos">127</span></a>
+</span><span id="perf_attrib-128"><a href="#perf_attrib-128"><span class="linenos">128</span></a>    <span class="n">returns_df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span>
+</span><span id="perf_attrib-129"><a href="#perf_attrib-129"><span class="linenos">129</span></a>        <span class="n">OrderedDict</span><span class="p">(</span>
+</span><span id="perf_attrib-130"><a href="#perf_attrib-130"><span class="linenos">130</span></a>            <span class="p">[</span>
+</span><span id="perf_attrib-131"><a href="#perf_attrib-131"><span class="linenos">131</span></a>                <span class="p">(</span><span class="s2">&quot;total_returns&quot;</span><span class="p">,</span> <span class="n">returns</span><span class="p">),</span>
+</span><span id="perf_attrib-132"><a href="#perf_attrib-132"><span class="linenos">132</span></a>                <span class="p">(</span><span class="s2">&quot;common_returns&quot;</span><span class="p">,</span> <span class="n">common_returns</span><span class="p">),</span>
+</span><span id="perf_attrib-133"><a href="#perf_attrib-133"><span class="linenos">133</span></a>                <span class="p">(</span><span class="s2">&quot;specific_returns&quot;</span><span class="p">,</span> <span class="n">specific_returns</span><span class="p">),</span>
+</span><span id="perf_attrib-134"><a href="#perf_attrib-134"><span class="linenos">134</span></a>                <span class="p">(</span><span class="s2">&quot;tilt_returns&quot;</span><span class="p">,</span> <span class="n">tilt_returns</span><span class="p">),</span>
+</span><span id="perf_attrib-135"><a href="#perf_attrib-135"><span class="linenos">135</span></a>                <span class="p">(</span><span class="s2">&quot;timing_returns&quot;</span><span class="p">,</span> <span class="n">timing_returns</span><span class="p">),</span>
+</span><span id="perf_attrib-136"><a href="#perf_attrib-136"><span class="linenos">136</span></a>            <span class="p">]</span>
+</span><span id="perf_attrib-137"><a href="#perf_attrib-137"><span class="linenos">137</span></a>        <span class="p">)</span>
+</span><span id="perf_attrib-138"><a href="#perf_attrib-138"><span class="linenos">138</span></a>    <span class="p">)</span>
+</span><span id="perf_attrib-139"><a href="#perf_attrib-139"><span class="linenos">139</span></a>
+</span><span id="perf_attrib-140"><a href="#perf_attrib-140"><span class="linenos">140</span></a>    <span class="k">return</span> <span class="p">(</span>
+</span><span id="perf_attrib-141"><a href="#perf_attrib-141"><span class="linenos">141</span></a>        <span class="n">risk_exposures_portfolio</span><span class="p">,</span>
+</span><span id="perf_attrib-142"><a href="#perf_attrib-142"><span class="linenos">142</span></a>        <span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">([</span><span class="n">perf_attrib_by_factor</span><span class="p">,</span> <span class="n">returns_df</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="s2">&quot;columns&quot;</span><span class="p">,</span> <span class="n">sort</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+</span><span id="perf_attrib-143"><a href="#perf_attrib-143"><span class="linenos">143</span></a>    <span class="p">)</span>
 </span></pre></div>
 
 
