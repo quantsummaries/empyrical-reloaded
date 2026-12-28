@@ -203,5 +203,6 @@ commands =
 [dependency-groups]
 dev = [
     "pdoc>=15.0.4",
+    "pytest>=9.1.1",
     "pytz>=2026.3.post1",
 ]

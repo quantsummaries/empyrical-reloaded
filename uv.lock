@@ -652,6 +652,7 @@ yfinance = [
 [package.dev-dependencies]
 dev = [
     { name = "pdoc" },
+    { name = "pytest" },
     { name = "pytz" },
 ]
 
@@ -693,6 +694,7 @@ provides-extras = ["test", "dev", "doc", "yfinance", "datareader"]
 [package.metadata.requires-dev]
 dev = [
     { name = "pdoc", specifier = ">=15.0.4" },
+    { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytz", specifier = ">=2026.3.post1" },
 ]
 
